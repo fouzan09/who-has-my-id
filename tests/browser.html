@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Browser tests</title>
+<style>body{font:16px/1.5 system-ui;margin:2rem;max-width:60rem}iframe{width:100%;height:480px;border:1px solid #999}pre{white-space:pre-wrap}</style>
+<h1>Browser tests</h1>
+<p>Drives the real app in the frame below. Only runs on localhost, because it clears the saved list.</p>
+<pre id="log">running…</pre>
+<iframe id="app" title="App under test"></iframe>
+<script src="../js/core.js"></script>
+<script src="../js/render.js"></script>
+<script src="browser.test.js"></script>
+</html>
