@@ -382,22 +382,12 @@
       (code.length >= 3 && plainCode(e.code).includes(code)));
   }
 
-  function deletionRequest(e) {
-    const when = e.date ? 'On ' + formatDate(e.date, 'en-GB') + ' I gave ' : 'I gave ';
-    const forWhat = e.purpose ? ' for this purpose: ' + e.purpose + '.' : '.';
-    const mark = e.code ? ' The copy is marked with the code ' + e.code + '.' : '';
-    return 'Hello,\n\n' + when + e.who + ' a copy of my identity document' + forWhat + mark +
-      '\n\nThe copy is no longer needed for that purpose. Please delete it, along with any duplicates and backups, ' +
-      'and confirm in writing when this is done. If you are legally required to keep it, please tell me which law ' +
-      'applies and when the copy will be deleted.\n\nThank you.';
-  }
-
   return {
     ALPHABET, LANGUAGES, STATUSES,
     makeCode, plainCode, isDate, formatDate, clean, stampLines,
     seeded, pieces, layoutStamp, layoutLines,
     boxToPixels, rotateBox, cropBox,
     buildPdf, fileName,
-    readList, mergeLists, isPastDate, sortList, searchList, deletionRequest,
+    readList, mergeLists, isPastDate, sortList, searchList,
   };
 });

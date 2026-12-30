@@ -1,9 +1,12 @@
 /* Screens and buttons. All logic worth testing lives in core.js. */
 (function () {
   'use strict';
-  const { Core, Render } = window;
+  const { Core, I18n, Pdf, Render } = window;
+  const { t, count } = I18n;
   const $ = (id) => document.getElementById(id);
   const MAX_SIDE = 2000;
+  const MAX_PDF_PAGES = 10;
+  const SAMPLE_BOXES = [{ x: 0.67, y: 0.235, w: 0.17, h: 0.055 }, { x: 0.03, y: 0.8, w: 0.94, h: 0.17 }];
   const STORE = 'who-has-my-id/v1';
 
   const today = () => {
@@ -50,7 +53,7 @@
     return kept;
   }
 
-  const STATUS_LABEL = { out: 'Has a copy', asked: 'Asked to delete', deleted: 'Confirmed deleted' };
+  const shortDate = (iso) => Core.formatDate(iso, I18n.locale);
 
   function drawList() {
     const active = list.filter((e) => e.status !== 'deleted').length;
@@ -63,37 +66,37 @@
     const asCode = Core.plainCode(query);
     const byCode = asCode.length >= 3 ? found.filter((e) => Core.plainCode(e.code).includes(asCode)) : [];
     $('result').textContent = !query.trim() ? ''
-      : byCode.length === 1 ? 'That copy was made for ' + byCode[0].who + '.'
-      : found.length ? found.length + (found.length === 1 ? ' match' : ' matches')
-      : 'Nothing on your list matches that.';
+      : byCode.length === 1 ? t('madeFor', { who: byCode[0].who })
+      : found.length ? count('matches', found.length)
+      : t('noMatch');
 
     const rows = found.map((e) => {
-      const about = [e.purpose, e.date && Core.formatDate(e.date, 'en-GB')].filter(Boolean).join(' · ');
+      const about = [e.purpose, e.date && shortDate(e.date)].filter(Boolean).join(' · ');
       const text = el('div', {}, el('p', { className: 'who', textContent: e.who }), el('p', { className: 'about', textContent: about }));
-      if (Core.isPastDate(e, today())) text.append(el('p', { className: 'past', textContent: 'Was only valid until ' + Core.formatDate(e.until, 'en-GB') }));
+      if (Core.isPastDate(e, today())) text.append(el('p', { className: 'past', textContent: t('wasValid', { date: shortDate(e.until) }) }));
 
       const status = el('select', { onchange: () => { e.status = status.value; saveList(); } });
-      status.setAttribute('aria-label', 'Status for ' + e.who);
-      for (const s of Core.STATUSES) status.append(el('option', { value: s, textContent: STATUS_LABEL[s], selected: s === e.status }));
+      status.setAttribute('aria-label', t('statusFor', { who: e.who }));
+      for (const s of Core.STATUSES) status.append(el('option', { value: s, textContent: t(s), selected: s === e.status }));
       const buttons = el('div', { className: 'buttons' }, status);
-      if (e.status !== 'deleted') buttons.append(el('button', { type: 'button', className: 'plain', textContent: 'Ask to delete', onclick: () => openAsk(e) }));
-      const remove = el('button', { type: 'button', className: 'plain', textContent: 'Remove', onclick: async () => {
-        if (!(await confirmFirst('Remove ' + e.who + ' from your list?', 'You won’t be able to trace this copy by its code any more. This can’t be undone.', 'Remove'))) return;
+      if (e.status !== 'deleted') buttons.append(el('button', { type: 'button', className: 'plain', textContent: t('askToDelete'), onclick: () => openAsk(e) }));
+      const remove = el('button', { type: 'button', className: 'plain', textContent: t('remove'), onclick: async () => {
+        if (!(await confirmFirst(t('removeTitle', { who: e.who }), t('removeBody'), t('remove')))) return;
         list = list.filter((x) => x.id !== e.id);
         saveList();
       } });
-      remove.setAttribute('aria-label', 'Remove ' + e.who);
+      remove.setAttribute('aria-label', t('removeNamed', { who: e.who }));
       buttons.append(remove);
       return el('li', { className: e.status === 'deleted' ? 'gone' : '' }, text, el('span', { className: 'code', textContent: e.code || '' }), buttons);
     });
-    if (!list.length) rows.push(el('li', { className: 'empty', textContent: 'No copies yet. Each one you make is added here, and you can add the ones you’ve already sent.' }));
+    if (!list.length) rows.push(el('li', { className: 'empty', textContent: t('empty') }));
     $('list').replaceChildren(...rows);
   }
 
   let asking = null;
   function openAsk(e) {
     asking = e;
-    $('ask-text').value = Core.deletionRequest(e);
+    $('ask-text').value = I18n.letter(e, e.date && shortDate(e.date));
     $('ask').showModal();
   }
   $('ask-close').onclick = () => $('ask').close();
@@ -101,10 +104,10 @@
     const box = $('ask-text');
     let copied = true;
     try { await navigator.clipboard.writeText(box.value); } catch { box.select(); copied = document.execCommand('copy'); }
-    if (!copied) { toast('Couldn’t copy. The message is selected, so copy it by hand.'); return; }
+    if (!copied) { toast(t('copyFailed')); return; }
     if (asking.status === 'out') { asking.status = 'asked'; saveList(); }
     $('ask').close();
-    toast('Message copied. ' + asking.who + ' is marked “Asked to delete”.');
+    toast(t('copied', { who: asking.who }));
   };
 
   $('search').oninput = drawList;
@@ -115,7 +118,7 @@
     if (!who) { ev.preventDefault(); showError('p-who', 'p-error', true); return; }
     list.push({ id: newId(), code: '', who, purpose: Core.clean($('p-purpose').value), date: $('p-date').value, until: '', status: 'out' });
     $('search').value = '';
-    toast(saveList() ? who + ' added to your list.' : 'This browser wouldn’t save your list. Back it up before you close this page.');
+    toast(saveList() ? t('added', { who }) : t('listNotSaved'));
   };
 
   $('backup').onclick = () => {
@@ -129,12 +132,12 @@
     if (!file) return;
     let incoming = [];
     try { incoming = Core.readList(JSON.parse(await file.text()).copies); } catch { /* reported below */ }
-    if (!incoming.length) { toast('That file isn’t a backup from this app.'); return; }
+    if (!incoming.length) { toast(t('notABackup')); return; }
     const before = list.length;
     list = Core.mergeLists(list, incoming);
     saveList();
     const added = list.length - before;
-    toast(added ? added + (added === 1 ? ' copy' : ' copies') + ' restored.' : 'Everything in that backup was already here.');
+    toast(added ? count('restored', added) : t('nothingNew'));
   };
 
   // ------------------------------------------------------------- the editor
@@ -169,11 +172,6 @@
     });
   }
 
-  const HINTS = {
-    hide: 'Drag across anything they don’t need. The document number, signature and the two lines of code at the bottom are common ones. Check first if they have a legal reason to see everything.',
-    crop: 'Drag around the part you want to keep.',
-  };
-
   function drawEditor() {
     const page = pages[current];
     $('start').hidden = !!page;
@@ -181,14 +179,14 @@
     if (!page) return;
     $('tool-hide').setAttribute('aria-pressed', String(tool === 'hide'));
     $('tool-crop').setAttribute('aria-pressed', String(tool === 'crop'));
-    $('hint').textContent = HINTS[tool];
+    $('hint').textContent = t(tool === 'crop' ? 'hintCrop' : 'hintHide');
     $('pages').replaceChildren(
       ...pages.map((_, i) => {
-        const b = el('button', { type: 'button', textContent: 'Page ' + (i + 1), onclick: () => { current = i; drawEditor(); } });
+        const b = el('button', { type: 'button', textContent: t('page', { n: i + 1 }), onclick: () => { current = i; drawEditor(); } });
         b.setAttribute('aria-pressed', String(i === current));
         return b;
       }),
-      el('button', { type: 'button', textContent: 'Add the back or another page', onclick: () => $('file').click() }),
+      el('button', { type: 'button', textContent: t('addPage'), onclick: () => $('file').click() }),
     );
     drawBoxes();
     redraw();
@@ -200,9 +198,9 @@
     page.boxes.forEach((b, i) => {
       const box = el('button', { type: 'button', className: 'box' });
       box.dataset.box = i;
-      box.setAttribute('aria-label', 'Hidden area ' + (i + 1) + '. Arrow keys move it, Shift with arrow keys resizes it, Delete removes it.');
+      box.setAttribute('aria-label', t('boxLabel', { n: i + 1 }));
       const x = el('button', { type: 'button', className: 'box-x', textContent: '×', onclick: () => { page.boxes.splice(i, 1); drawBoxes(); redraw(); } });
-      x.setAttribute('aria-label', 'Remove hidden area ' + (i + 1));
+      x.setAttribute('aria-label', t('boxRemove', { n: i + 1 }));
       nodes.push(box, x);
     });
     $('overlay').replaceChildren(...nodes);
@@ -256,7 +254,7 @@
     if (ev.type === 'pointercancel' || !area || area.w < 0.01 || area.h < 0.01) return;
     const page = pages[current];
     if (tool === 'crop') {
-      if (area.w < 0.1 || area.h < 0.1) { toast('That’s too small to crop to. Drag around a larger part.'); return; }
+      if (area.w < 0.1 || area.h < 0.1) { toast(t('cropTooSmall')); return; }
       page.source = Render.crop(page.source, area);
       page.boxes = page.boxes.map((b) => Core.cropBox(b, area)).filter(Boolean);
       tool = 'hide';
@@ -304,7 +302,7 @@
     drawEditor();
   };
   $('start-over').onclick = async () => {
-    if (!saved && !isSample && !(await confirmFirst('Start again?', 'This copy hasn’t been saved.', 'Start again'))) return;
+    if (!saved && !isSample && !(await confirmFirst(t('startTitle'), t('startBody'), t('startYes')))) return;
     pages.length = 0;
     current = 0;
     resetForm();
@@ -353,14 +351,22 @@
 
   async function openFiles(files) {
     for (const file of files) {
+      const isPdf = /pdf$/i.test(file.type || file.name);
       try {
-        const source = toSource(await decode(file));
+        let sources, total = 0;
+        if (isPdf) {
+          const pdf = await Pdf.read(new Uint8Array(await file.arrayBuffer()), { maxSide: MAX_SIDE, maxPages: MAX_PDF_PAGES });
+          sources = pdf.pages;
+          total = pdf.total;
+        } else sources = [toSource(await decode(file))];
         if (isSample) { pages.length = 0; resetForm(); }
-        addPage(source);
-      } catch {
-        toast(/pdf$/i.test(file.type || file.name)
-          ? 'PDFs can’t be opened yet. Take a screenshot of the page and choose that.'
-          : 'This browser can’t open “' + file.name + '”. Save it as a JPG or PNG, or take a screenshot of it, then choose that.');
+        const first = pages.length;
+        sources.forEach(addPage);
+        if (first !== current) { current = first; drawEditor(); }
+        if (total > sources.length) toast(t('pdfTooLong', { n: sources.length, total }));
+      } catch (e) {
+        const why = { locked: 'pdfLocked', complex: 'pdfComplex', damaged: 'pdfDamaged' }[e && e.reason];
+        toast(t(why || 'cantOpen', { name: file.name }));
       }
     }
   }
@@ -376,7 +382,7 @@
   $('try').onclick = () => {
     addPage(Render.sample());
     isSample = true;
-    pages[0].boxes.push({ x: 0.67, y: 0.235, w: 0.17, h: 0.055 }, { x: 0.03, y: 0.8, w: 0.94, h: 0.17 });
+    pages[0].boxes.push(...SAMPLE_BOXES.map((b) => ({ ...b })));
     $('who').value = 'Harbour Rentals';
     $('purpose').value = Core.LANGUAGES[$('lang').value].purposes[0];
     drawEditor();
@@ -394,8 +400,8 @@
     if (!(sharing || IOS) || !canShare(files)) { files.forEach(download); return true; }
     try { await navigator.share({ files }); return true; } catch (e) {
       if (e.name === 'AbortError') return false; // nothing was sent
-      if (e.name === 'NotAllowedError') throw new Error('Your copy is ready. Tap the button once more to share it.');
-      throw new Error('Sharing didn’t work here. Use Save PDF instead.');
+      if (e.name === 'NotAllowedError') throw Object.assign(new Error(t('shareAgain')), { say: true });
+      throw Object.assign(new Error(t('shareFailed')), { say: true });
     }
   }
   function canShare(files) { try { return !!navigator.canShare && navigator.canShare({ files }); } catch { return false; } }
@@ -418,14 +424,14 @@
   }
 
   function record() {
-    if (isSample) return 'Saved. This was the sample card, so it isn’t on your list.';
+    if (isSample) return t('sampleSaved');
     const s = stamp();
     if (!saved) {
       saved = { id: newId(), code, who: Core.clean(s.who), purpose: Core.clean(s.purpose), date: s.date, until: s.until, status: 'out' };
       list.push(saved);
-      if (!saveList()) return 'Copy saved, but this browser wouldn’t save your list. Write down the code ' + code + '.';
+      if (!saveList()) return t('savedNoList', { code });
     }
-    return 'Copy ' + code + ' is on your list under ' + saved.who + '.';
+    return t('saved', { code, who: saved.who });
   }
 
   // Browsers only open the share sheet straight after a tap. If drawing took too long for that,
@@ -455,7 +461,7 @@
     try {
       if ((await work()) !== false) toast(record());
     } catch (e) {
-      toast(e && e.message ? e.message : 'That didn’t save. Try again.');
+      toast(e && e.say ? e.message : t('saveFailed'));
     }
   }
   $('save-pdf').onclick = () => exporting(async () => deliver([await pdfFile()]));
@@ -488,7 +494,7 @@
   $('form').addEventListener('input', changed);
   $('form').addEventListener('submit', (ev) => ev.preventDefault());
   $('lang').addEventListener('change', () => {
-    try { localStorage.setItem(STORE + '/lang', $('lang').value); } catch { /* only a convenience */ }
+    remember('/lang', $('lang').value);
     drawChips();
     changed();
   });
@@ -505,28 +511,46 @@
 
   // ------------------------------------------------------------------ start
 
+  function remember(key, value) { try { localStorage.setItem(STORE + key, value); } catch { /* only a convenience */ } }
+  function recall(key) { try { return localStorage.getItem(STORE + key); } catch { return null; } }
+
+  /** Put every word on the page into the chosen language. */
+  function translate(next) {
+    I18n.lang = next;
+    document.documentElement.lang = I18n.lang;
+    for (const [attribute, apply] of [
+      ['data-t', (n, words) => { n.textContent = words; }],
+      ['data-t-label', (n, words) => n.setAttribute('aria-label', words)],
+      ['data-t-placeholder', (n, words) => { n.placeholder = words; }],
+    ]) for (const n of document.querySelectorAll('[' + attribute + ']')) apply(n, t(n.getAttribute(attribute)));
+    if (IOS) {
+      $('share').textContent = t('shareOrSave');
+      $('save-jpg').textContent = t('shareOrSavePicture');
+    }
+    $('ui-lang').value = I18n.lang;
+    // The stamp follows the app's language until you pick one for it yourself.
+    if (!Core.LANGUAGES[recall('/lang')] && Core.LANGUAGES[I18n.lang]) $('lang').value = I18n.lang;
+    Render.render($('demo'), { source: Render.sample(), boxes: SAMPLE_BOXES, side: 0 },
+      { who: 'Harbour Rentals', purpose: Core.LANGUAGES[I18n.lang].purposes[0], date: '2026-12-30', until: '', lang: I18n.lang, code: 'K7Q-2MX' }, 0.4);
+    drawChips();
+    drawList();
+    if (pages.length) { ensureOwnCode(); drawEditor(); }
+  }
+  for (const k in I18n.NAMES) $('ui-lang').append(el('option', { value: k, textContent: I18n.NAMES[k], lang: k }));
+  $('ui-lang').onchange = () => { remember('/ui', $('ui-lang').value); translate($('ui-lang').value); };
+
   for (const k in Core.LANGUAGES) $('lang').append(el('option', { value: k, textContent: Core.LANGUAGES[k].name }));
-  let lang = null;
-  try { lang = localStorage.getItem(STORE + '/lang'); } catch { /* fall through */ }
-  if (!Core.LANGUAGES[lang]) lang = (navigator.language || 'en').slice(0, 2);
-  $('lang').value = Core.LANGUAGES[lang] ? lang : 'en';
-  drawChips();
+  const system = (navigator.language || 'en').slice(0, 2);
+  $('lang').value = [recall('/lang'), system, 'en'].find((k) => Core.LANGUAGES[k]);
   resetForm();
   loadList();
-  drawList();
+  translate(recall('/ui') || system);
 
   if (matchMedia('(pointer: coarse)').matches && canShare([new File(['x'], 'x.pdf', { type: 'application/pdf' })])) {
     $('share').hidden = false;
     $('save-pdf').className = 'plain';
-    if (IOS) {
-      $('save-pdf').hidden = true;
-      $('share').textContent = 'Share or save PDF';
-      $('save-jpg').textContent = 'Share or save as picture';
-    }
+    if (IOS) $('save-pdf').hidden = true;
   }
-
-  Render.render($('demo'), { source: Render.sample(), boxes: [{ x: 0.67, y: 0.235, w: 0.17, h: 0.055 }, { x: 0.03, y: 0.8, w: 0.94, h: 0.17 }], side: 0 },
-    { who: 'Harbour Rentals', purpose: 'Rental application', date: '2026-12-30', until: '', lang: 'en', code: 'K7Q-2MX' }, 0.4);
 
   window.addEventListener('beforeunload', (ev) => { if (pages.length && !saved && !isSample) ev.preventDefault(); });
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

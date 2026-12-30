@@ -22,10 +22,11 @@
 <body>
 <header class="bar">
   <a class="brand" href="./"><img src="icons/icon.svg" alt="" width="30" height="30">Who Has My ID</a>
-  <nav class="tabs" aria-label="Sections">
-    <button type="button" id="tab-make" aria-current="page">Make a copy</button>
-    <button type="button" id="tab-list">Who has it <span id="count" class="count" hidden></span></button>
+  <nav class="tabs" aria-label="Sections" data-t-label="sections">
+    <button type="button" id="tab-make" aria-current="page" data-t="tabMake">Make a copy</button>
+    <button type="button" id="tab-list"><span data-t="tabList">Who has it</span> <span id="count" class="count" hidden></span></button>
   </nav>
+  <select id="ui-lang" class="ui-lang" aria-label="Language" data-t-label="language"></select>
 </header>
 
 <main>
@@ -35,83 +36,83 @@
   <section id="view-make">
     <div id="start" class="start">
       <div class="pitch">
-        <h1>Never send a clean copy of your ID.</h1>
-        <p class="lead">Stamp each copy with who it’s for and its own code. If one leaks, the code tells you who leaked it.</p>
+        <h1 data-t="headline">Never send a clean copy of your ID.</h1>
+        <p class="lead" data-t="lead">Stamp each copy with who it’s for and its own code. If one leaks, the code tells you whose copy it was.</p>
         <div class="row">
-          <button type="button" class="primary" id="pick">Choose a photo of your ID</button>
-          <button type="button" class="plain" id="try">Try it with a sample card</button>
+          <button type="button" class="primary" id="pick" data-t="pick">Choose a photo or PDF</button>
+          <button type="button" class="plain" id="try" data-t="trySample">Try it with a sample card</button>
         </div>
-        <p class="quiet">Your photo stays on this device. This page is blocked from sending anything, and it works offline.</p>
+        <p class="quiet" data-t="privacy">Your ID stays on this device. This page is blocked from sending anything, and it works offline.</p>
       </div>
-      <figure class="demo"><canvas id="demo" role="img" aria-label="Example: a sample identity card with its number hidden and a stamp reading Copy only for Harbour Rentals across all of it"></canvas></figure>
+      <figure class="demo"><canvas id="demo" role="img" data-t-label="demoAlt" aria-label="Example: a sample identity card with its number hidden and a stamp reading “Copy only for Harbour Rentals” across all of it"></canvas></figure>
     </div>
 
     <div id="editor" class="editor" hidden>
       <div class="stage">
-        <div class="pages" id="pages" role="group" aria-label="Pages"></div>
+        <div class="pages" id="pages" role="group" aria-label="Pages" data-t-label="pages"></div>
         <div class="canvas-wrap" id="wrap">
-          <canvas id="canvas" role="img" aria-label="Your stamped copy"></canvas>
+          <canvas id="canvas" role="img" aria-label="Your stamped copy" data-t-label="canvasAlt"></canvas>
           <div id="overlay" class="overlay"></div>
         </div>
-        <div class="tools" role="toolbar" aria-label="Page tools">
-          <button type="button" id="tool-hide" aria-pressed="true">Hide details</button>
-          <button type="button" id="tool-crop" aria-pressed="false">Crop</button>
-          <button type="button" id="rotate">Rotate</button>
-          <button type="button" id="add-box">Add a box</button>
-          <button type="button" id="remove-page">Remove page</button>
+        <div class="tools" role="toolbar" aria-label="Page tools" data-t-label="tools">
+          <button type="button" id="tool-hide" aria-pressed="true" data-t="hide">Hide details</button>
+          <button type="button" id="tool-crop" aria-pressed="false" data-t="crop">Crop</button>
+          <button type="button" id="rotate" data-t="rotate">Rotate</button>
+          <button type="button" id="add-box" data-t="addBox">Add a box</button>
+          <button type="button" id="remove-page" data-t="removePage">Remove page</button>
         </div>
         <p class="hint" id="hint"></p>
       </div>
 
       <form class="panel" id="form" autocomplete="off" novalidate>
         <div class="field">
-          <label for="who">Who is this copy for?</label>
+          <label for="who" data-t="who">Who is this copy for?</label>
           <input id="who" name="who" maxlength="60" placeholder="Harbour Rentals" aria-describedby="who-error" enterkeyhint="next">
-          <p class="error" id="who-error" hidden>Add who this copy is for. It goes on the stamp and on your list.</p>
+          <p class="error" id="who-error" data-t="whoError" hidden>Add who this copy is for. It goes on the stamp and on your list.</p>
         </div>
         <div class="field">
-          <label for="purpose">What for?</label>
-          <input id="purpose" name="purpose" maxlength="60" placeholder="Rental application" enterkeyhint="done">
+          <label for="purpose" data-t="purpose">What for?</label>
+          <input id="purpose" name="purpose" maxlength="60" enterkeyhint="done">
           <div class="chips" id="chips"></div>
         </div>
         <div class="pair">
-          <div class="field"><label for="date">Date</label><input id="date" name="date" type="date"></div>
-          <div class="field"><label for="until">Valid until <span class="opt">optional</span></label><input id="until" name="until" type="date"></div>
+          <div class="field"><label for="date" data-t="date">Date</label><input id="date" name="date" type="date"></div>
+          <div class="field"><label for="until"><span data-t="until">Valid until</span> <span class="opt" data-t="optional">optional</span></label><input id="until" name="until" type="date"></div>
         </div>
         <div class="pair">
-          <div class="field"><label for="lang">Stamp language</label><select id="lang" name="lang"></select></div>
-          <div class="field"><label for="strength">Stamp strength</label><input id="strength" name="strength" type="range" min="20" max="80" step="5" value="40"></div>
+          <div class="field"><label for="lang" data-t="stampLanguage">Stamp language</label><select id="lang" name="lang"></select></div>
+          <div class="field"><label for="strength" data-t="strength">Stamp strength</label><input id="strength" name="strength" type="range" min="20" max="80" step="5" value="40"></div>
         </div>
-        <p class="codeline">This copy’s code <strong id="code" class="code"></strong></p>
+        <p class="codeline"><span data-t="code">This copy’s code</span> <strong id="code" class="code"></strong></p>
         <div class="actions">
-          <button type="button" class="primary" id="share" hidden>Share PDF</button>
-          <button type="button" class="primary" id="save-pdf">Save PDF</button>
-          <button type="button" class="plain" id="save-jpg">Save as picture</button>
+          <button type="button" class="primary" id="share" data-t="share" hidden>Share PDF</button>
+          <button type="button" class="primary" id="save-pdf" data-t="savePdf">Save PDF</button>
+          <button type="button" class="plain" id="save-jpg" data-t="savePicture">Save as picture</button>
         </div>
-        <p class="quiet">Saving adds this copy to your list. The picture itself isn’t kept.</p>
-        <button type="button" class="link" id="start-over">Start again with another ID</button>
+        <p class="quiet" data-t="savingNote">Saving adds this copy to your list. The picture itself isn’t kept.</p>
+        <button type="button" class="link" id="start-over" data-t="startOver">Start again with another ID</button>
       </form>
     </div>
-    <input type="file" id="file" accept="image/*" multiple hidden>
+    <input type="file" id="file" accept="image/*,application/pdf,.pdf" multiple hidden>
   </section>
 
   <!-- The list -->
   <section id="view-list" hidden>
     <div class="list-head">
-      <h1>Who has your ID</h1>
-      <p class="lead">Found a copy where it shouldn’t be? Type any part of its code.</p>
+      <h1 data-t="listTitle">Who has your ID</h1>
+      <p class="lead" data-t="listLead">Found a copy where it shouldn’t be? Type any part of its code.</p>
       <div class="row">
-        <input id="search" type="search" placeholder="Code or name" aria-label="Search by code or name" autocomplete="off" autocapitalize="characters" spellcheck="false">
-        <button type="button" class="plain" id="add-past">Add a copy you already sent</button>
+        <input id="search" type="search" placeholder="Code or name" aria-label="Code or name" data-t-placeholder="search" data-t-label="search" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button type="button" class="plain" id="add-past" data-t="addPast">Add a copy you already sent</button>
       </div>
     </div>
     <p id="result" class="result" role="status"></p>
     <ul id="list" class="list"></ul>
     <div class="backup">
-      <p class="quiet">This list lives only in this browser. Clearing your browsing data erases it, and Safari can clear it if you don’t visit for a week, so keep a backup or add this app to your Home Screen.</p>
+      <p class="quiet" data-t="backupNote">This list lives only in this browser. Clearing your browsing data erases it, and Safari can clear it if you don’t visit for a week, so keep a backup or add this app to your Home Screen.</p>
       <div class="row">
-        <button type="button" class="plain" id="backup">Back up list</button>
-        <button type="button" class="plain" id="restore">Restore a backup</button>
+        <button type="button" class="plain" id="backup" data-t="backup">Back up list</button>
+        <button type="button" class="plain" id="restore" data-t="restore">Restore a backup</button>
         <input type="file" id="restore-file" accept="application/json,.json" hidden>
       </div>
     </div>
@@ -120,20 +121,20 @@
 
 <dialog id="past">
   <form method="dialog" id="past-form" novalidate>
-    <h2>Add a copy you already sent</h2>
-    <div class="field"><label for="p-who">Who has it?</label><input id="p-who" maxlength="60" autocomplete="off" aria-describedby="p-error"><p class="error" id="p-error" hidden>Add who has this copy.</p></div>
-    <div class="field"><label for="p-purpose">What for? <span class="opt">optional</span></label><input id="p-purpose" maxlength="60" autocomplete="off"></div>
-    <div class="field"><label for="p-date">When? <span class="opt">optional</span></label><input id="p-date" type="date"></div>
-    <div class="row end"><button type="button" class="plain" id="p-cancel">Cancel</button><button type="submit" class="primary">Add to list</button></div>
+    <h2 data-t="pastTitle">Add a copy you already sent</h2>
+    <div class="field"><label for="p-who" data-t="pastWho">Who has it?</label><input id="p-who" maxlength="60" autocomplete="off" aria-describedby="p-error"><p class="error" id="p-error" data-t="pastError" hidden>Add who has this copy.</p></div>
+    <div class="field"><label for="p-purpose"><span data-t="purpose">What for?</span> <span class="opt" data-t="optional">optional</span></label><input id="p-purpose" maxlength="60" autocomplete="off"></div>
+    <div class="field"><label for="p-date"><span data-t="pastWhen">When?</span> <span class="opt" data-t="optional">optional</span></label><input id="p-date" type="date"></div>
+    <div class="row end"><button type="button" class="plain" id="p-cancel" data-t="cancel">Cancel</button><button type="submit" class="primary" data-t="addToList">Add to list</button></div>
   </form>
 </dialog>
 
 <dialog id="ask">
   <form method="dialog">
-    <h2>Ask them to delete it</h2>
-    <p class="quiet">Copy this and send it to them. Edit it however you like.</p>
-    <textarea id="ask-text" rows="12" aria-label="Message asking them to delete your copy"></textarea>
-    <div class="row end"><button type="button" class="plain" id="ask-close">Close</button><button type="button" class="primary" id="ask-copy">Copy message</button></div>
+    <h2 data-t="askTitle">Ask them to delete it</h2>
+    <p class="quiet" data-t="askNote">Copy this and send it to them. Edit it however you like.</p>
+    <textarea id="ask-text" rows="14" aria-label="Message asking them to delete your copy" data-t-label="askLabel"></textarea>
+    <div class="row end"><button type="button" class="plain" id="ask-close" data-t="close">Close</button><button type="button" class="primary" id="ask-copy" data-t="copyMessage">Copy message</button></div>
   </form>
 </dialog>
 
@@ -141,14 +142,16 @@
   <form method="dialog">
     <h2 id="confirm-title"></h2>
     <p id="confirm-body"></p>
-    <div class="row end"><button value="no" class="plain">Cancel</button><button value="yes" class="primary" id="confirm-yes"></button></div>
+    <div class="row end"><button value="no" class="plain" data-t="cancel">Cancel</button><button value="yes" class="primary" id="confirm-yes"></button></div>
   </form>
 </dialog>
 
 <div id="toast" class="toast" role="status" hidden></div>
 
 <script src="js/core.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/render.js"></script>
+<script src="js/pdf.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -49,6 +49,10 @@ textarea { line-height: 1.45; resize: vertical; }
 .tabs { display: flex; gap: .25rem; margin-inline: -.75rem; }
 .tabs button { padding-inline: .75rem; border-radius: 0; color: var(--muted); border-bottom: 3px solid transparent; }
 .tabs [aria-current] { color: var(--ink); border-bottom-color: var(--stamp); }
+.ui-lang { width: auto !important; min-height: 2.75rem; border-color: transparent !important; background: none !important; color: var(--muted); font-size: .9375rem; font-weight: 500; }
+.ui-lang option { background: var(--card); color: var(--ink); }
+.brand { margin-inline-end: auto; }
+@media (max-width: 43.99rem) { .tabs { order: 3; width: 100%; } .tabs button { white-space: nowrap; } }
 .count { font-variant-numeric: tabular-nums; font-weight: 500; }
 
 .start { display: grid; gap: 2rem; align-items: center; padding-block: clamp(1rem, 5vw, 4rem); }

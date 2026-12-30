@@ -18,6 +18,8 @@
 
   async function open(keepList) {
     if (!keepList) localStorage.removeItem(STORE);
+    localStorage.setItem(STORE + '/ui', 'en');
+    localStorage.removeItem(STORE + '/lang');
     if (win) win.addEventListener('beforeunload', (e) => e.stopImmediatePropagation(), true);
     await new Promise((r) => { frame.onload = r; frame.src = '../index.html?' + Math.random(); });
     win = frame.contentWindow;
@@ -66,7 +68,163 @@
     await until(() => !$('editor').hidden && $('pages').children.length === files.length + 1, 'the editor');
   }
 
+  // ----------------------------------------------------------------- PDFs
+
+  /** Put a PDF together by hand. A body is text, or [dictionary, bytes] for a stream. */
+  async function makePdf(objects, trailer = '/Root 1 0 R') {
+    const parts = ['%PDF-1.7\n'];
+    for (const n in objects) {
+      const o = objects[n];
+      if (Array.isArray(o)) parts.push(n + ' 0 obj\n<< ' + o[0] + ' /Length ' + (o[1].length || o[1].size) + ' >>\nstream\n', o[1], '\nendstream\nendobj\n');
+      else parts.push(n + ' 0 obj\n' + o + '\nendobj\n');
+    }
+    if (trailer) parts.push('trailer\n<< ' + trailer + ' >>\n');
+    return bytesOf(new Blob(parts));
+  }
+  const deflate = async (data) => bytesOf(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'))).blob());
+
+  /** A one-page PDF: a red picture covering a 100 x 100 page, plus whatever a test adds. */
+  async function redPage({ after = '', page = '', resources = '', trailer } = {}) {
+    const c = Render.makeCanvas(64, 64);
+    const g = c.getContext('2d');
+    g.fillStyle = '#e00000';
+    g.fillRect(0, 0, 64, 64);
+    return makePdf({
+      1: '<< /Type /Catalog /Pages 2 0 R >>',
+      2: '<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>',
+      3: '<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /P 5 0 R >> /Font << /F << /Type /Font >> >> ' + resources + ' >> ' + page + ' >>',
+      4: ['', new TextEncoder().encode('q 100 0 0 100 0 0 cm /P Do Q\n' + after)],
+      5: ['/Type /XObject /Subtype /Image /Width 64 /Height 64 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode', await bytesOf(await Render.toJpeg(c))],
+    }, trailer);
+  }
+  /** Colour at a point given as fractions of the page, from the top left. */
+  const colourAt = (canvas, x, y) => {
+    const [r, g, b] = canvas.getContext('2d').getImageData(Math.floor(canvas.width * x), Math.floor(canvas.height * y), 1, 1).data;
+    return r > 180 && g < 60 && b < 60 ? 'red' : r + g + b < 60 ? 'black' : r + g + b > 700 ? 'white' : [r, g, b].join();
+  };
+
   const tests = {
+    'a scanned PDF opens page by page and comes out stamped': async () => {
+      await open();
+      const card = Render.sample();
+      const tall = Render.rotate(card);
+      const jpeg = async (c) => ({ jpeg: await bytesOf(await Render.toJpeg(c)), width: c.width, height: c.height });
+      const pdf = Core.buildPdf([await jpeg(card), await jpeg(tall)]);
+      choose('file', new File([pdf], 'scan.pdf', { type: 'application/pdf' }));
+      await until(() => !$('editor').hidden && $('pages').children.length === 3, 'two pages and the add button');
+      same($('pages').children[0].getAttribute('aria-pressed'), 'true', 'starts on the first page');
+      type('who', 'Acme');
+      const out = await savedFile('save-pdf');
+      const again = await Pdf.read(await bytesOf(out.blob));
+      same(again.total, 2);
+    },
+    'a black box drawn over a scan stays black': async () => {
+      const { pages: [page] } = await Pdf.read(await redPage({ after: '0 g 20 60 40 20 re f' }));
+      same([colourAt(page, 0.4, 0.3), colourAt(page, 0.1, 0.3), colourAt(page, 0.4, 0.7)], ['black', 'red', 'red']);
+    },
+    'turned and cropped PDF pages look the way they should': async () => {
+      const mark = { after: '0 g 0 0 50 50 re f' }; // bottom left corner
+      const corners = async (page) => {
+        const { pages: [c] } = await Pdf.read(await redPage({ ...mark, page }));
+        return [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]].map(([x, y]) => (colourAt(c, x, y) === 'black' ? 1 : 0)).join('');
+      };
+      same(await corners(''), '0001');
+      same(await corners('/Rotate 90'), '1000');
+      same(await corners('/Rotate 180'), '0100');
+      same(await corners('/Rotate -90'), '0010');
+      same(await corners('/CropBox [0 0 50 50]'), '1111');
+    },
+    'a PDF that can’t be drawn exactly is refused, never guessed at': async () => {
+      const cases = {
+        'visible text': [{ after: 'BT /F 12 Tf 10 10 Td (secret) Tj ET' }, 'complex'],
+        'a note drawn on top': [{ page: '/Annots [<< /Type /Annot /Subtype /Square /Rect [0 0 50 50] >>]' }, 'complex'],
+        'a layer that may be hidden': [{ after: '/OC /L BDC 0 g 0 0 9 9 re f EMC' }, 'complex'],
+        'a blend mode': [{ resources: '/ExtGState << /G << /BM /Multiply >> >>', after: '/G gs 0 g 0 0 9 9 re f' }, 'complex'],
+        'an unknown instruction': [{ after: '0 0 9 9 blorp' }, 'complex'],
+        'a missing picture': [{ after: '/Nope Do' }, 'damaged'],
+        'a password': [{ trailer: '/Root 1 0 R /Encrypt << /Filter /Standard >>' }, 'locked'],
+      };
+      for (const name in cases) {
+        const got = await Pdf.read(await redPage(cases[name][0])).then(() => 'opened', (e) => e.reason);
+        same(got, cases[name][1], name);
+      }
+      const fine = { 'invisible searchable text': { after: 'BT 3 Tr /F 12 Tf (words) Tj ET' }, 'a web link': { page: '/Annots [<< /Subtype /Link /Rect [0 0 9 9] >>]' } };
+      for (const name in fine) same((await Pdf.read(await redPage(fine[name]))).total, 1, name);
+    },
+    'compressed PDFs open, with every kind of row prediction': async () => {
+      // 5 rows of 4 grey pixels, each row using a different PNG predictor, plus objects packed in a stream
+      const want = [[10, 20, 30, 40], [15, 25, 35, 45], [90, 80, 70, 60], [1, 2, 3, 250], [200, 100, 50, 25]];
+      const rows = [];
+      want.forEach((row, y) => {
+        const up = y ? want[y - 1] : [0, 0, 0, 0];
+        rows.push(y);
+        row.forEach((v, x) => {
+          const a = x ? row[x - 1] : 0, b = up[x], c = x ? up[x - 1] : 0, p = a + b - c;
+          const paeth = Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c) ? a : Math.abs(p - b) <= Math.abs(p - c) ? b : c;
+          rows.push((v - [0, a, b, (a + b) >> 1, paeth][y] + 256) & 255);
+        });
+      });
+      const packed = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /MediaBox [0 0 4 5] /Contents 4 0 R /Resources << /XObject << /P 5 0 R >> >> >>'];
+      let at = 0;
+      const index = packed.map((o, i) => { const s = i + 1 + ' ' + at; at += o.length + 1; return s; }).join(' ') + ' ';
+      const pdf = await makePdf({
+        4: ['/Filter /FlateDecode', await deflate('4 0 0 5 0 0 cm /P Do')],
+        5: ['/Subtype /Image /Width 4 /Height 5 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Columns 4 >>', await deflate(Uint8Array.from(rows))],
+        6: ['/Type /ObjStm /N 3 /First ' + index.length + ' /Filter /FlateDecode', await deflate(index + packed.join(' '))],
+        7: ['/Type /XRef /Root 1 0 R /W [1 1 1] /Size 8', Uint8Array.of(0, 0, 0)],
+      }, '');
+      const { pages: [page] } = await Pdf.read(pdf, { maxSide: 5 }); // one to one, so nothing is smoothed
+      same([page.width, page.height], [4, 5]);
+      want.forEach((row, y) => row.forEach((v, x) => {
+        const got = page.getContext('2d').getImageData(x, y, 1, 1).data[0];
+        ok(Math.abs(got - v) <= 3, 'pixel ' + x + ',' + y + ' should be ' + v + ', got ' + got);
+      }));
+    },
+    'badly damaged PDFs are turned away without crashing or hanging': async () => {
+      const good = await redPage({ after: '0 g 20 60 40 20 re f' });
+      const rnd = Core.seeded('damage');
+      const tally = {};
+      for (let i = 0; i < 200; i++) {
+        let bad = good.slice(0, rnd() < 0.3 ? Math.floor(rnd() * good.length) : good.length);
+        for (let k = 0; k < 1 + rnd() * 12; k++) bad[Math.floor(rnd() * bad.length)] = Math.floor(rnd() * 256);
+        const result = await Promise.race([Pdf.read(bad).then(() => 'opened', (e) => (e instanceof Pdf.Refused ? 'refused' : 'crashed: ' + e)), wait(3000).then(() => 'hung')]);
+        tally[result] = (tally[result] || 0) + 1;
+      }
+      same(Object.keys(tally).sort().filter((k) => k !== 'opened' && k !== 'refused'), [], JSON.stringify(tally));
+    },
+    'every language fits on a phone and leaves nothing in English': async () => {
+      frame.style.width = '360px';
+      try {
+        for (const lang in I18n.TEXT) {
+          await open();
+          $('ui-lang').value = lang;
+          $('ui-lang').dispatchEvent(new win.Event('change'));
+          same(doc.documentElement.lang, lang);
+          for (const n of doc.querySelectorAll('[data-t]')) {
+            const allowed = [n.dataset.t, 'shareOrSave', 'shareOrSavePicture'].map((k) => I18n.TEXT[lang][k]);
+            ok(allowed.includes(n.textContent), lang + ': “' + n.textContent + '” is not translated');
+          }
+          const fits = (where) => {
+            ok(doc.documentElement.scrollWidth <= 360, lang + ', ' + where + ': ' + doc.documentElement.scrollWidth + 'px wide');
+            for (const b of doc.querySelectorAll('button:not(.box-x)')) if (b.offsetParent) ok(b.scrollWidth <= b.clientWidth + 1, lang + ', ' + where + ': “' + b.textContent + '” is cut off');
+          };
+          fits('start');
+          same($('lang').value, lang, 'the stamp follows');
+          $('try').click();
+          await wait(30);
+          fits('editor');
+          $('tab-list').click();
+          $('add-past').click();
+          $('p-who').value = 'Hotel Meridian and Conference Centre';
+          $('past-form').requestSubmit();
+          await until(() => stored().length === 1, 'the entry');
+          fits('list');
+          [...doc.querySelectorAll('.buttons .plain')][0].click();
+          ok($('ask-text').value.startsWith(I18n.TEXT[lang].letterHello), lang + ' letter');
+          fits('message');
+        }
+      } finally { frame.style.width = ''; localStorage.removeItem(STORE + '/ui'); }
+    },
     'location data in the photo is gone from the picture and the PDF': async () => {
       await open();
       const file = await photo();
@@ -223,7 +381,7 @@
       choose('file', new File(['hello'], 'notes.txt', { type: 'text/plain' }));
       await until(() => $('toast').textContent.includes('notes.txt'), 'an explanation');
       choose('file', new File(['%PDF'], 'scan.pdf', { type: 'application/pdf' }));
-      await until(() => $('toast').textContent.includes('PDFs can’t be opened yet'), 'an explanation');
+      await until(() => $('toast').textContent.includes('“scan.pdf” looks damaged'), 'an explanation');
       ok($('editor').hidden, 'still on the start screen');
     },
     'dragging hides an area, and keys move and remove it': async () => {
@@ -265,7 +423,7 @@
     show('…     ' + name);
     try { await tests[name](); results.push('ok    ' + name); } catch (e) { failed++; results.push('FAIL  ' + name + '\n      ' + e.message); }
   }
-  localStorage.removeItem(STORE);
+  for (const k of ['', '/ui', '/lang']) localStorage.removeItem(STORE + k);
   results.push('', Object.keys(tests).length - failed + ' passed, ' + failed + ' failed');
   show();
   document.title = failed ? 'FAILED' : 'PASSED';

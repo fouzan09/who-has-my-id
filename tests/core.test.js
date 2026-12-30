@@ -1,7 +1,9 @@
 // Run with:  node tests/core.test.js
 // or on a Mac with nothing installed:
-//   /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc js/core.js tests/core.test.js
-const C = typeof module === 'object' && module.exports ? require('../js/core.js') : globalThis.Core;
+//   /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc js/core.js js/i18n.js tests/core.test.js
+const inNode = typeof module === 'object' && module.exports;
+const C = inNode ? require('../js/core.js') : globalThis.Core;
+const I = inNode ? require('../js/i18n.js') : globalThis.I18n;
 const log = typeof console === 'object' && console.log ? (m) => console.log(m) : print;
 
 let passed = 0;
@@ -218,11 +220,40 @@ test('a partly readable code still finds the leaker', () => {
   same(C.searchList(list, '').length, 2);
 });
 
-test('the deletion request names the copy', () => {
-  const t = C.deletionRequest(entry());
-  for (const part of ['Acme', '1 Dec 2026', 'K7Q-2MX', 'Rental', 'confirm in writing']) ok(t.includes(part), part);
-  const bare = C.deletionRequest(entry({ code: '', date: '', purpose: '' }));
-  ok(!/undefined|null|code/.test(bare), bare);
+// --------------------------------------------------------------- languages
+
+test('every language has every phrase, with the same blanks to fill', () => {
+  const blanks = (s) => (s.match(/\{\w+\}/g) || []).sort();
+  for (const lang in I.TEXT) {
+    ok(I.NAMES[lang], lang + ' needs a name');
+    same(Object.keys(I.TEXT[lang]).sort(), Object.keys(I.TEXT.en).sort(), lang);
+    for (const key in I.TEXT.en) {
+      ok(I.TEXT[lang][key].trim(), lang + '.' + key + ' is empty');
+      same(blanks(I.TEXT[lang][key]), blanks(I.TEXT.en[key]), lang + '.' + key);
+    }
+  }
+});
+
+test('the deletion request names the copy, in every language', () => {
+  for (const lang in I.TEXT) {
+    I.lang = lang;
+    const letter = I.letter(entry(), C.formatDate('2026-12-01', I.locale));
+    for (const part of ['Acme', '2026', 'K7Q-2MX', 'Rental']) ok(letter.includes(part), lang + ': ' + part);
+    const bare = I.letter(entry({ code: '', date: '', purpose: '' }), '');
+    ok(!/undefined|null|[{}]|\n\n\n/.test(bare), lang + ': ' + bare);
+  }
+  I.lang = 'en';
+});
+
+test('names that look like blanks are left alone', () => {
+  same(I.t('madeFor', { who: '{date} $& $1' }), 'That copy was made for {date} $& $1.');
+});
+
+test('an unknown language falls back to English', () => {
+  I.lang = 'xx';
+  same(I.lang, 'en');
+  same(I.count('matches', 1), '1 match');
+  same(I.count('matches', 0), '0 matches');
 });
 
 for (const f of failures) log('FAIL  ' + f);

@@ -3,7 +3,7 @@
  * and never sees your photos: they aren't requests.
  */
 const CACHE = 'who-has-my-id';
-const FILES = ['./', 'styles.css', 'js/core.js', 'js/render.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const FILES = ['./', 'styles.css', 'js/core.js', 'js/i18n.js', 'js/render.js', 'js/pdf.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 const OWN = new Set(FILES.map((f) => new URL(f, self.location).pathname));
 
